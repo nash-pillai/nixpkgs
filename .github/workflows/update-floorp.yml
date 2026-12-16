@@ -1,4 +1,4 @@
-name: Update Floorp
+name: Update browsers
 
 on:
   schedule:
@@ -19,8 +19,10 @@ jobs:
           ref: floorp
           fetch-depth: 1
 
-      - name: Save Floorp package
-        run: cp -a pkgs/by-name/fl/floorp-bin-unwrapped "$RUNNER_TEMP/floorp-bin-unwrapped"
+      - name: Save browser packages
+        run: |
+          cp -a pkgs/by-name/fl/floorp-bin-unwrapped "$RUNNER_TEMP/floorp-bin-unwrapped"
+          cp -a pkgs/by-name/ze/zen-browser-unwrapped "$RUNNER_TEMP/zen-browser-unwrapped"
 
       - name: Fetch nixos-unstable
         run: |
@@ -34,20 +36,29 @@ jobs:
           set -euo pipefail
           unstable=$(git rev-parse FETCH_HEAD)
           prev=$(git log -1 --format=%s)
-          pkg="$RUNNER_TEMP/floorp-bin-unwrapped"
-          bash "$pkg/sync-sources.sh" "$pkg"
-          version=$(jq -r .version "$pkg/sources.json")
-          expected="floorp-bin: ${version} on nixos-unstable ${unstable}"
+          floorp="$RUNNER_TEMP/floorp-bin-unwrapped"
+          zen="$RUNNER_TEMP/zen-browser-unwrapped"
+          bash "$floorp/sync-sources.sh" "$floorp"
+          bash "$zen/sync-sources.sh" "$zen"
+          floorp_version=$(jq -r .version "$floorp/sources.json")
+          zen_version=$(jq -r .version "$zen/sources.json")
+          expected="floorp-bin ${floorp_version}, zen-browser ${zen_version} on nixos-unstable ${unstable}"
           if [[ "$prev" == "$expected" ]]; then
             echo "Already up to date: $expected"
             exit 0
           fi
           git reset --hard "$unstable"
-          mkdir -p pkgs/by-name/fl
-          rm -rf pkgs/by-name/fl/floorp-bin-unwrapped
-          cp -a "$pkg" pkgs/by-name/fl/floorp-bin-unwrapped
+          mkdir -p pkgs/by-name/fl pkgs/by-name/ze
+          rm -rf pkgs/by-name/fl/floorp-bin-unwrapped pkgs/by-name/ze/zen-browser-unwrapped
+          cp -a "$floorp" pkgs/by-name/fl/floorp-bin-unwrapped
+          cp -a "$zen" pkgs/by-name/ze/zen-browser-unwrapped
           bash pkgs/by-name/fl/floorp-bin-unwrapped/reapply.sh
-          git add pkgs/by-name/fl/floorp-bin-unwrapped pkgs/top-level/aliases.nix pkgs/top-level/all-packages.nix
+          bash pkgs/by-name/ze/zen-browser-unwrapped/reapply.sh
+          git add \
+            pkgs/by-name/fl/floorp-bin-unwrapped \
+            pkgs/by-name/ze/zen-browser-unwrapped \
+            pkgs/top-level/aliases.nix \
+            pkgs/top-level/all-packages.nix
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -m "$expected"
           git push --force-with-lease origin HEAD:floorp
