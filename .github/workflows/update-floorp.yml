@@ -1,0 +1,53 @@
+name: Update Floorp
+
+on:
+  schedule:
+    # Daily, after upstream nixos-unstable has usually moved.
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout floorp branch
+        uses: actions/checkout@v4
+        with:
+          ref: floorp
+          fetch-depth: 1
+
+      - name: Save Floorp package
+        run: cp -a pkgs/by-name/fl/floorp-bin-unwrapped "$RUNNER_TEMP/floorp-bin-unwrapped"
+
+      - name: Fetch nixos-unstable
+        run: |
+          git remote add upstream https://github.com/NixOS/nixpkgs.git
+          git fetch --depth=1 upstream nixos-unstable
+
+      - name: Rebuild floorp branch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          unstable=$(git rev-parse FETCH_HEAD)
+          prev=$(git log -1 --format=%s)
+          pkg="$RUNNER_TEMP/floorp-bin-unwrapped"
+          bash "$pkg/sync-sources.sh" "$pkg"
+          version=$(jq -r .version "$pkg/sources.json")
+          expected="floorp-bin: ${version} on nixos-unstable ${unstable}"
+          if [[ "$prev" == "$expected" ]]; then
+            echo "Already up to date: $expected"
+            exit 0
+          fi
+          git reset --hard "$unstable"
+          mkdir -p pkgs/by-name/fl
+          rm -rf pkgs/by-name/fl/floorp-bin-unwrapped
+          cp -a "$pkg" pkgs/by-name/fl/floorp-bin-unwrapped
+          bash pkgs/by-name/fl/floorp-bin-unwrapped/reapply.sh
+          git add pkgs/by-name/fl/floorp-bin-unwrapped pkgs/top-level/aliases.nix pkgs/top-level/all-packages.nix
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "$expected"
+          git push --force-with-lease origin HEAD:floorp
