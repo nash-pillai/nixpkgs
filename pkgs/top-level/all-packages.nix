@@ -7814,6 +7814,14 @@ with pkgs;
     ];
   };
 
+  floorp-bin = wrapFirefox floorp-bin-unwrapped {
+    pname = "floorp-bin";
+  };
+
+  zen-browser = wrapFirefox zen-browser-unwrapped {
+    pname = "zen-browser";
+  };
+
   inherit
     ({
       freeoffice = callPackage ../applications/office/softmaker/freeoffice.nix { };
